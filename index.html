@@ -122,8 +122,23 @@ async function tocco(par) {
   esitoTimbratura(r);
 }
 
+/** Navigazione privata di Safari: lo spazio file del sito non è disponibile. Segnale non certo: si può proseguire. */
+async function privata() {
+  try {
+    if (!navigator.storage || !navigator.storage.getDirectory) return false;
+    await navigator.storage.getDirectory();
+    return false;
+  } catch (e) { return true; }
+}
+
 /** Telefono nuovo: il dipendente sceglie il suo nome dall'elenco. */
-async function scegliNome(par) {
+async function scegliNome(par, comunque) {
+  if (!comunque && await privata()) {
+    vibra([300, 100, 300]);
+    return mostra({ stato: 'errore', icona: '!', titolo: 'Navigazione privata',
+      msg: 'In navigazione privata il telefono non può essere ricordato. Apri Safari, passa alle schede normali e riavvicina il telefono all\'etichetta.',
+      bottone: { testo: 'Non è privata, continua', azione: () => scegliNome(par, true) } });
+  }
   mostra({ attesa: true, msg: 'Primo utilizzo di questo telefono…' });
   let r;
   try { r = await chiama(Object.assign({ azione: 'elenco' }, par)); } catch (e) { return senzaRete(); }
@@ -133,7 +148,7 @@ async function scegliNome(par) {
                     msg: 'Tutti i dipendenti hanno già un telefono registrato. Passa in ufficio.' });
   }
   mostra({ icona: '👤', titolo: 'Chi sei?',
-           msg: 'Primo utilizzo: tocca il tuo nome. Il telefono resterà associato a te. Se il tuo nome non c\'è, passa in ufficio.' });
+           msg: 'Primo utilizzo: tocca il tuo nome. Il telefono resterà associato a te. Se il tuo nome non c\'è, o l\'avevi già scelto, passa in ufficio: non usare la navigazione privata.' });
   const lista = document.createElement('div');
   lista.id = 'lista';
   r.nomi.forEach((nome) => {
