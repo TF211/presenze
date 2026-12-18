@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Presenze Alfa</title>
+<style>
+  :root { --sf:#f4f6f9; --testo:#14202e; --blu:#1f4e79; --verde:#1e8e4e; --rosso:#c0392b; --grigio:#6b7785; }
+  @media (prefers-color-scheme: dark) { :root { --sf:#0f1620; --testo:#e8edf3; --grigio:#9aa6b2; } }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--sf); color:var(--testo); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px 16px; }
+  .marchio { position:fixed; top:16px; left:0; right:0; font-weight:700; letter-spacing:.08em; color:var(--grigio); font-size:14px; }
+  #icona { font-size:88px; line-height:1; margin-bottom:12px; }
+  #titolo { font-size:44px; font-weight:800; margin:0; }
+  #ora { font-size:72px; font-weight:800; margin:4px 0 8px; font-variant-numeric:tabular-nums; }
+  #nome { font-size:22px; font-weight:600; margin:0 0 8px; }
+  #msg { font-size:18px; color:var(--grigio); max-width:420px; margin:8px auto 0; line-height:1.4; }
+  body.ok { background:var(--verde); color:#fff; } body.ok #msg { color:#e6f6ec; }
+  body.uscita { background:var(--blu); color:#fff; } body.uscita #msg { color:#dfe9f3; }
+  body.errore { background:var(--rosso); color:#fff; } body.errore #msg { color:#fbe3e0; }
+  body.ok .marchio, body.uscita .marchio, body.errore .marchio { color:rgba(255,255,255,.7); }
+  button { margin-top:28px; font:inherit; font-size:18px; padding:14px 28px; border-radius:12px; border:0;
+           background:rgba(255,255,255,.2); color:inherit; }
+  body:not(.ok):not(.uscita):not(.errore) button { background:var(--blu); color:#fff; }
+  .nascosto { display:none; }
+  #lista { width:100%; max-width:420px; margin-top:20px; display:flex; flex-direction:column; gap:10px; }
+  #lista button.nome { margin:0; width:100%; text-align:left; background:#fff; color:var(--testo);
+                       border:1px solid rgba(127,127,127,.35); font-size:19px; padding:16px 18px; }
+  @media (prefers-color-scheme: dark) { #lista button.nome { background:#1b2633; } }
+  .rotella { width:56px; height:56px; border:6px solid rgba(127,127,127,.3); border-top-color:var(--blu);
+             border-radius:50%; animation:gira 0.9s linear infinite; margin:0 auto 20px; }
+  @keyframes gira { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="marchio">ALFA · PRESENZE</div>
+<div id="rotella" class="rotella nascosto"></div>
+<div id="icona"></div>
+<p id="titolo"></p>
+<p id="ora"></p>
+<p id="nome"></p>
+<p id="msg"></p>
+<button id="bottone" class="nascosto"></button>
+
+<script>
+/* === UNICA RIGA DA CAMBIARE: indirizzo dell'App web di Google Apps Script === */
+const SERVER = 'https://script.google.com/macros/s/AKfycbz1C8wIILDBbJyA1I4r61MSpueg8tZAKxEujI1ll6vlJ2KBYib142_dUyiZJlyNeD6wSg/exec';
+/* ============================================================================ */
+
+const CHIAVE = 'presenze_alfa_token';
+const $ = (id) => document.getElementById(id);
+
+function leggiToken() {
+  try { const t = localStorage.getItem(CHIAVE); if (t) return t; } catch (e) {}
+  const m = document.cookie.match(new RegExp('(?:^|; )' + CHIAVE + '=([^;]+)'));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+function salvaToken(t) {
+  try { localStorage.setItem(CHIAVE, t); } catch (e) {}
+  document.cookie = CHIAVE + '=' + encodeURIComponent(t) + '; max-age=' + (400 * 86400) + '; path=/; secure; samesite=strict';
+}
+
+function mostra({ stato = '', icona = '', titolo = '', ora = '', nome = '', msg = '', bottone = null, attesa = false }) {
+  document.body.className = stato;
+  $('rotella').classList.toggle('nascosto', !attesa);
+  $('icona').textContent = icona;
+  $('titolo').textContent = titolo;
+  $('ora').textContent = ora;
+  $('nome').textContent = nome;
+  $('msg').textContent = msg;
+  const b = $('bottone');
+  if (bottone) { b.textContent = bottone.testo; b.onclick = bottone.azione; b.classList.remove('nascosto'); }
+  else b.classList.add('nascosto');
+}
+
+async function chiama(dati) {
+  // corpo in text/plain: niente richiesta preliminare CORS verso Google
+  const r = await fetch(SERVER, { method: 'POST', body: JSON.stringify(dati), redirect: 'follow' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+function vibra(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+
+function cancellaToken() {
+  try { localStorage.removeItem(CHIAVE); } catch (e) {}
+  document.cookie = CHIAVE + '=; max-age=0; path=/';
+}
+
+function senzaRete() {
+  vibra([300, 100, 300]);
+  mostra({ stato: 'errore', icona: '!', titolo: 'Non timbrato',
+           msg: 'Nessuna connessione. Riavvicina il telefono all\'etichetta quando c\'è rete; se non va, avvisa l\'ufficio.' });
+}
+
+function esitoTimbratura(r) {
+  if (r.ok) {
+    vibra(r.gia ? [80, 80, 80] : 200);
+    const entrata = r.tipo === 'Entrata';
+    let msg = r.gia ? r.messaggio : (r.numero ? 'Timbratura n. ' + r.numero + ' di oggi' : '');
+    if (r.registrato) msg = 'Telefono registrato. Da domani basta avvicinarlo all\'etichetta. ' + msg;
+    mostra({ stato: entrata ? 'ok' : 'uscita', icona: entrata ? '→' : '←',
+             titolo: r.tipo.toUpperCase(), ora: r.ora, nome: r.nome, msg });
+  } else {
+    vibra([300, 100, 300]);
+    mostra({ stato: 'errore', icona: '✕', titolo: 'Non timbrato', msg: r.errore });
+  }
+}
+
+/** Tocco sull'etichetta. */
+async function tocco(par) {
+  history.replaceState(null, '', location.pathname); // un ricarica non ripete la timbratura
+  const token = leggiToken();
+  if (!token) return scegliNome(par);
+  mostra({ attesa: true, msg: 'Timbratura in corso…' });
+  let r;
+  try { r = await chiama(Object.assign({ azione: 'timbra', token }, par)); } catch (e) { return senzaRete(); }
+  if (r.codice === 'non_registrato') { cancellaToken(); return scegliNome(par); } // liberato dall'ufficio
+  esitoTimbratura(r);
+}
+
+/** Telefono nuovo: il dipendente sceglie il suo nome dall'elenco. */
+async function scegliNome(par) {
+  mostra({ attesa: true, msg: 'Primo utilizzo di questo telefono…' });
+  let r;
+  try { r = await chiama(Object.assign({ azione: 'elenco' }, par)); } catch (e) { return senzaRete(); }
+  if (!r.ok) return esitoTimbratura(r);
+  if (!r.nomi.length) {
+    return mostra({ stato: 'errore', icona: '✕', titolo: 'Nessun nome libero',
+                    msg: 'Tutti i dipendenti hanno già un telefono registrato. Passa in ufficio.' });
+  }
+  mostra({ icona: '👤', titolo: 'Chi sei?',
+           msg: 'Primo utilizzo: tocca il tuo nome. Il telefono resterà associato a te. Se il tuo nome non c\'è, passa in ufficio.' });
+  const lista = document.createElement('div');
+  lista.id = 'lista';
+  r.nomi.forEach((nome) => {
+    const b = document.createElement('button');
+    b.className = 'nome';
+    b.textContent = nome;
+    b.onclick = () => conferma(nome, par);
+    lista.appendChild(b);
+  });
+  document.body.appendChild(lista);
+}
+
+async function conferma(nome, par) {
+  if (!confirm('Sei ' + nome + '?\nIl telefono resterà associato a te.')) return;
+  const l = $('lista'); if (l) l.remove();
+  mostra({ attesa: true, msg: 'Registrazione…' });
+  let r;
+  try { r = await chiama(Object.assign({ azione: 'registra', nome }, par)); } catch (e) { return senzaRete(); }
+  if (r.ok && r.token) salvaToken(r.token);
+  esitoTimbratura(r);
+}
+
+async function stato() {
+  const token = leggiToken();
+  if (!token) {
+    return mostra({ icona: '◎', titolo: 'Presenze',
+                    msg: 'Per timbrare avvicina il telefono all\'etichetta all\'ingresso. La prima volta ti chiederà il tuo nome.' });
+  }
+  mostra({ icona: '◎', titolo: 'Presenze', msg: 'Telefono registrato. Per timbrare avvicinalo all\'etichetta all\'ingresso.' });
+  try { const r = await chiama({ azione: 'chi', token }); if (r.ok) $('nome').textContent = r.nome; } catch (e) {}
+}
+
+const p = new URLSearchParams(location.search);
+if (p.get('uid') || p.get('cmac')) tocco({ uid: p.get('uid'), ctr: p.get('ctr'), cmac: p.get('cmac') });
+else if (p.get('prova') === '1') tocco({});
+else stato();
+</script>
+</body>
+</html>
