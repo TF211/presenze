@@ -167,7 +167,9 @@ async function stato() {
 }
 
 const p = new URLSearchParams(location.search);
-if (p.get('uid') || p.get('cmac')) tocco({ uid: p.get('uid'), ctr: p.get('ctr'), cmac: p.get('cmac') });
+const letto = {};
+['uid', 'ctr', 'cmac', 'picc_data', 'enc', 'e'].forEach((k) => { if (p.get(k)) letto[k] = p.get(k); });
+if (Object.keys(letto).length) tocco(letto);
 else if (p.get('prova') === '1') tocco({});
 else stato();
 </script>
